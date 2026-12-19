@@ -11,6 +11,7 @@
   --blue-pen: #2255aa;
   --green-pen: #1e7a3a;
   --red-pen: #c0392b;
+  --result-ink: #6b21a8;
   --cell-size: 24px;
   --line-width: 4.5;
 }
@@ -25,16 +26,20 @@ body {
   background-position: -1px -1px;
   color: var(--ink);
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   padding-bottom: 60px;
-  overflow: hidden;
+  overflow-x: hidden;
   position: relative;
 }
 
 main {
+  /* margin:auto centers like justify-content:center, but never pushes
+     content above the top edge when the viewport is too short */
+  margin: auto 0;
+  padding: 40px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -80,6 +85,7 @@ main {
 }
 
 .cell-wrapper.has-value .cell-label,
+.cell-wrapper.is-solved .cell-label,
 .cell-wrapper:has(.cell:focus) .cell-label {
   opacity: 0;
   pointer-events: none;
@@ -208,7 +214,7 @@ main {
   font-family: 'Caveat', cursive;
   font-size: 160px;
   font-weight: 600;
-  color: #6b21a8;
+  color: var(--result-ink);
   line-height: 1;
   pointer-events: none;
   z-index: 3;
@@ -219,6 +225,14 @@ main {
 
 .cell-result.visible {
   display: block;
+}
+
+.cell-result.is-error {
+  color: var(--red-pen);
+}
+
+.cell-result.is-error::before {
+  background: rgba(192, 57, 43, 0.14);
 }
 
 .cell-result::before {
@@ -299,7 +313,7 @@ footer {
   border-color: var(--ink);
 }
 
-@media (max-width: 960px) {
+@media (max-width: 960px), (max-height: 680px) {
   .cell-wrapper {
     width: 280px;
     height: 170px;
@@ -375,7 +389,7 @@ footer {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) {
   .cell-wrapper {
     width: 200px;
     height: 120px;
@@ -464,7 +478,6 @@ footer {
   }
 
   body {
-    min-height: 100dvh;
     padding-bottom: 40px;
   }
 
@@ -536,15 +549,31 @@ footer {
     right: -3vw;
   }
 
-  .hotkey-hint {
-    display: none;
-  }
-
   footer {
     padding: 12px;
   }
 
   .credit {
     font-size: 13px;
+  }
+}
+
+/* Keyboard hints are noise on touch devices (phones, tablets) */
+@media (hover: none) and (pointer: coarse), (max-width: 480px) {
+  .hotkey-hint {
+    display: none;
+  }
+}
+
+/* Short viewports (phone landscape): let the footer flow after content
+   instead of covering it */
+@media (max-height: 500px) {
+  body {
+    padding-bottom: 0;
+  }
+
+  footer {
+    position: static;
+    padding: 8px 12px 12px;
   }
 }
