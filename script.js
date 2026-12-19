@@ -1,25 +1,23 @@
-const cells = [
-  document.getElementById('cellR'),
-  document.getElementById('cellF'),
-  document.getElementById('cellU'),
-  document.getElementById('cellJ'),
-];
-const wrappers = [
-  document.getElementById('wrapR'),
-  document.getElementById('wrapF'),
-  document.getElementById('wrapU'),
-  document.getElementById('wrapJ'),
-];
-const cellResults = [
-  document.getElementById('resultR'),
-  document.getElementById('resultF'),
-  document.getElementById('resultU'),
-  document.getElementById('resultJ'),
-];
-const resultPositions = ['pos-top-left', 'pos-bottom-left', 'pos-top-right', 'pos-bottom-right'];
-const equalsWrap = document.getElementById('equalsWrap');
-const suggestEl = document.getElementById('suggest');
+const byId = id => document.getElementById(id);
+const cells = ['cellR', 'cellF', 'cellU', 'cellJ'].map(byId);
+const wrappers = ['wrapR', 'wrapF', 'wrapU', 'wrapJ'].map(byId);
+const proportionEl = byId('proportion');
+const fractions = [...proportionEl.querySelectorAll('.fraction')];
+const equalsWrap = byId('equalsWrap');
+const answerEl = byId('answer');
+const answerFormula = byId('answerFormula');
+const answerResult = byId('answerResult');
+const answerName = byId('answerName');
+const answerTop = byId('answerTop');
+const answerBottom = byId('answerBottom');
+const answerValue = byId('answerValue');
+const answerLive = byId('answerLive');
+const suggestEl = byId('suggest');
+
 const NAMES = ['A', 'B', 'C', 'D'];
+// Unknown → [numerator factors, denominator]
+const FORMULAS = [[[1, 2], 3], [[0, 3], 2], [[0, 3], 1], [[1, 2], 0]];
+const MAX_LENGTH = 32;
 
 const navMap = {
   ArrowRight: [2, 3, 0, 1],
@@ -39,37 +37,12 @@ function sanitizeInput(input) {
   if (parts.length > 2) {
     val = parts[0] + '.' + parts.slice(1).join('');
   }
+  val = val.slice(0, MAX_LENGTH);
   if (input.value !== val) {
-    const pos = input.selectionStart - (input.value.length - val.length);
+    const pos = Math.max(0, input.selectionStart - (input.value.length - val.length));
     input.value = val;
     input.setSelectionRange(pos, pos);
   }
-}
-
-const _measure = document.createElement('span');
-_measure.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-family:\'Proportion Digits\',Caveat,cursive;font-weight:600;';
-document.body.appendChild(_measure);
-
-// Base font size comes from CSS (labels are never resized inline),
-// so breakpoints live in one place: style.css.
-const _sizeRef = document.querySelector('.cell-label');
-function getBaseSize() {
-  return Math.round(parseFloat(getComputedStyle(_sizeRef).fontSize));
-}
-
-function autoSizeFont(input) {
-  const maxWidth = input.closest('.cell-wrapper').offsetWidth - 16;
-  const text = input.value || '';
-  const base = getBaseSize();
-  if (!text) { input.style.fontSize = base + 'px'; return; }
-  let size = base;
-  _measure.style.fontSize = size + 'px';
-  _measure.textContent = text;
-  while (_measure.offsetWidth > maxWidth && size > 20) {
-    size -= 2;
-    _measure.style.fontSize = size + 'px';
-  }
-  input.style.fontSize = size + 'px';
 }
 
 function updateWrapperStates() {
@@ -129,69 +102,69 @@ function isProportion([a, b, c, d]) {
   return nearlyEqual(a * d, b * c);
 }
 
+// Keeps every integer digit; fractions get 8 significant digits, or two
+// decimals when the integer part alone is longer than that.
 function formatNum(n) {
   if (n === 0) return '0';
   const abs = Math.abs(n);
-  if (Number.isInteger(n) && abs < 1e15) return n.toString();
-  if (abs >= 1e-6 && abs < 1e15) return String(parseFloat(n.toPrecision(8)));
-  return n.toExponential(4).replace(/\.?0+e/, 'e');
+  if (abs >= 1e15 || abs < 1e-6) return n.toExponential(4).replace(/\.?0+e/, 'e').replace('e+', 'e');
+  if (Number.isInteger(n)) return n.toString();
+  const intDigits = Math.floor(abs).toString().length;
+  return String(parseFloat(n.toPrecision(Math.min(15, Math.max(8, intDigits + 2)))));
 }
 
-function clearCellResults() {
-  cellResults.forEach(r => {
-    r.className = 'cell-result';
-    r.innerHTML = '';
+// Long operands are shortened in the formula only; the cells show them in full
+function formulaText(i) {
+  const raw = cells[i].value.trim();
+  const n = parseFloat(raw);
+  if (raw === '' || isNaN(n)) return NAMES[i];
+  return raw.length > 12 ? formatNum(n) : raw;
+}
+
+// Writes text, turning 1.2e21 into 1.2×10²¹
+function setText(el, ...parts) {
+  el.textContent = '';
+  parts.forEach(part => {
+    const [mantissa, exponent] = /^[\d.]+e-?\d+$/.test(part) ? part.split('e') : [part];
+    el.append(mantissa);
+    if (exponent === undefined) return;
+    const sup = document.createElement('sup');
+    sup.textContent = exponent.replace('-', '−');
+    el.append('×10', sup);
   });
 }
 
-// `fromPreview`: recompute the result for a hovered suggestion without
-// rebuilding the suggestion chips under the pointer.
-function calculate({ fromPreview = false } = {}) {
+function calculate() {
   const vals = getValues();
   const empty = findEmpty(vals);
-  if (!fromPreview) renderSuggestions([]);
 
-  cells.forEach(c => c.classList.remove('is-result'));
-  wrappers.forEach(w => w.classList.remove('is-solved'));
-  equalsWrap.classList.remove('not-equal');
-  clearCellResults();
+  equalsWrap.classList.toggle('not-equal', empty.length === 0 && !isProportion(vals));
 
-  if (empty.length > 1) return;
+  // The last empty cell is the unknown; with all four filled, show what D should be
+  const unknown = empty.length ? empty[empty.length - 1] : 3;
+  const sol = empty.length > 1 ? null : solve(vals.map((v, i) => (i === unknown ? null : v)));
 
-  if (empty.length === 0) {
-    if (!isProportion(vals)) equalsWrap.classList.add('not-equal');
-    return;
-  }
+  const [[x, y], den] = FORMULAS[unknown];
+  answerName.textContent = NAMES[unknown];
+  setText(answerTop, formulaText(x), '×', formulaText(y));
+  setText(answerBottom, formulaText(den));
 
-  const sol = solve(vals);
-  if (!sol) return;
+  const text = !sol ? '__' : sol.error ? '÷0' : formatNum(sol.value);
+  setText(answerValue, text);
+  answerValue.classList.toggle('is-solved', Boolean(sol && !sol.error));
+  answerValue.classList.toggle('is-error', Boolean(sol && sol.error));
+  answerLive.textContent = !sol ? '' : sol.error
+    ? 'No solution: division by zero'
+    : `${NAMES[unknown]} = ${text}`;
 
-  cells[sol.index].classList.add('is-result');
-  wrappers[sol.index].classList.add('is-solved');
+  renderSuggestions(empty.length === 1 && sol && !sol.error ? findRoundings(vals, sol) : []);
 
-  const resultEl = cellResults[sol.index];
-  const posClass = resultPositions[sol.index];
-  resultEl.className = 'cell-result visible ' + posClass + (sol.error ? ' is-error' : '');
-  const resultText = sol.error ? '÷0' : formatNum(sol.value);
-  resultEl.textContent = resultText;
-  resultEl.title = sol.error ? 'Division by zero: no solution' : '';
-
-  const maxResultWidth = wrappers[sol.index].offsetWidth + 40;
-  let resultSize = getBaseSize();
-  _measure.style.fontSize = resultSize + 'px';
-  _measure.textContent = resultText;
-  while (_measure.offsetWidth > maxResultWidth && resultSize > 20) {
-    resultSize -= 2;
-    _measure.style.fontSize = resultSize + 'px';
-  }
-  resultEl.style.fontSize = resultSize + 'px';
-
-  if (!fromPreview && !sol.error) renderSuggestions(findRoundings(vals, sol));
+  layout();
 }
 
 // ---- Round-number suggestions ----
-// For each known value, look for the closest "clean" replacement
-// (whole or one decimal) that also makes the solved value clean.
+// For each known value, look for the smallest change that makes the solved
+// value whole. The replacement itself is whole or, if that is closer, in tenths.
 
 function decimals(n) {
   const s = String(+n.toFixed(9));
@@ -200,129 +173,160 @@ function decimals(n) {
   return dot === -1 ? 0 : s.length - dot - 1;
 }
 
-const MAX_DECIMALS = 1;       // "без точек или до десятых"
+const MAX_SUGGESTIONS = 3;
 const MAX_REL_CHANGE = 0.25;  // don't suggest moving a value by more than 25%
+const TENTHS_PENALTY = 0.04;  // a whole replacement wins unless it is 4% further away
 
 function findRoundings(vals, sol) {
-  if (decimals(sol.value) <= MAX_DECIMALS) return [];
+  const current = decimals(sol.value);
+  if (current === 0) return [];
+  const whole = roundingsWith(vals, sol, 0);
+  // No whole result nearby: a long fraction can at least become tenths
+  return whole.length || current === 1 ? whole : roundingsWith(vals, sol, 1);
+}
+
+function roundingsWith(vals, sol, resultDecimals) {
   const picks = [];
 
   for (let i = 0; i < 4; i++) {
     if (i === sol.index) continue;
     const x0 = vals[i];
-    if (!(x0 > 0)) continue;
+    if (!(x0 > 0 && x0 < 1e15)) continue;
 
     let best = null;
     for (const step of [1, 0.1]) {
       const reach = Math.min(Math.max(x0 * MAX_REL_CHANGE, step * 3), step * 400);
-      const from = Math.max(step, Math.ceil((x0 - reach) / step));
+      const from = Math.max(1, Math.ceil((x0 - reach) / step));
       const to = Math.floor((x0 + reach) / step);
-      for (let k = Math.max(1, from); k <= to; k++) {
+      for (let k = from; k <= to; k++) {
         const x = +(k * step).toFixed(1);
         if (x === x0) continue;
+        const rel = Math.abs(x - x0) / x0;
+        if (rel > MAX_REL_CHANGE) continue;
         const test = [...vals];
         test[i] = x;
         test[sol.index] = null;
         const r = solve(test);
-        if (!r || r.error || !(r.value > 0)) continue;
-        const dR = decimals(r.value);
-        if (dR > MAX_DECIMALS) continue;
-        const rel = Math.abs(x - x0) / x0;
-        if (rel > MAX_REL_CHANGE) continue;
-        const cost = rel + 0.04 * decimals(x) + 0.06 * dR;
-        if (!best || cost < best.cost) best = { cost, index: i, from: x0, value: x, result: r.value };
+        if (!r || r.error || !(r.value > 0.05 && r.value < 1e15)) continue;
+        if (decimals(r.value) > resultDecimals) continue;
+        const cost = rel + TENTHS_PENALTY * decimals(x);
+        if (!best || cost < best.cost) best = { cost, index: i, value: x, result: r.value };
       }
     }
     if (best) picks.push(best);
   }
 
-  return picks.sort((a, b) => a.cost - b.cost);
-}
-
-let preview = null; // { index, original }
-
-function startPreview(sg) {
-  if (preview) endPreview();
-  preview = { index: sg.index, original: cells[sg.index].value };
-  setCellValue(sg.index, formatNum(sg.value));
-  wrappers[sg.index].classList.add('is-preview');
-  calculate({ fromPreview: true });
-}
-
-function endPreview() {
-  if (!preview) return;
-  const { index, original } = preview;
-  preview = null;
-  wrappers[index].classList.remove('is-preview');
-  setCellValue(index, original);
-  calculate({ fromPreview: true });
+  return picks.sort((a, b) => a.cost - b.cost).slice(0, MAX_SUGGESTIONS);
 }
 
 function applySuggestion(sg) {
-  if (preview) {
-    wrappers[preview.index].classList.remove('is-preview');
-    preview = null;
-  }
-  setCellValue(sg.index, formatNum(sg.value));
-  const w = wrappers[sg.index];
-  w.classList.remove('just-applied');
-  void w.offsetWidth; // restart the animation
-  w.classList.add('just-applied');
+  cells[sg.index].value = formatNum(sg.value);
+  updateWrapperStates();
   calculate();
   scheduleSave();
 }
 
-function setCellValue(i, v) {
-  cells[i].value = v;
-  autoSizeFont(cells[i]);
-  updateWrapperStates();
-}
-
 function renderSuggestions(list) {
   suggestEl.textContent = '';
-  suggestEl.classList.toggle('visible', list.length > 0);
-  if (!list.length) return;
-
-  const label = document.createElement('span');
-  label.className = 'suggest-label';
-  label.textContent = 'Round it';
-  suggestEl.appendChild(label);
-
   list.forEach(sg => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'suggest-chip';
-    btn.setAttribute('aria-label',
-      `Set ${NAMES[sg.index]} to ${formatNum(sg.value)} to get ${formatNum(sg.result)}`);
-
-    const res = document.createElement('span');
-    res.className = 'sg-result';
-    res.textContent = formatNum(sg.result);
-
-    const cond = document.createElement('span');
-    cond.className = 'sg-if';
-    cond.append('if ' + NAMES[sg.index] + ' ');
-    const from = document.createElement('s');
-    from.textContent = formatNum(sg.from);
-    const to = document.createElement('b');
-    to.textContent = formatNum(sg.value);
-    cond.append(from, ' → ', to);
-
-    btn.append(res, cond);
-    btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') startPreview(sg); });
-    btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') endPreview(); });
-    btn.addEventListener('focus', () => startPreview(sg));
-    btn.addEventListener('blur', () => endPreview());
-    btn.addEventListener('click', () => applySuggestion(sg));
+    btn.className = 'suggest-row';
+    btn.innerHTML = '<b></b> <span></span>' +
+      '<svg viewBox="0 0 92 4" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4C0 4 14.675 0.518 32.101 0.365C49.528 0.212 69.706 3.389 92 0" /></svg>';
+    btn.querySelector('b').textContent = formatNum(sg.result);
+    btn.querySelector('span').textContent = `if ${NAMES[sg.index]} = ${formatNum(sg.value)}`;
+    // Keep the focus (and the phone keyboard) where it was
+    btn.addEventListener('mousedown', e => e.preventDefault());
+    btn.addEventListener('click', e => {
+      applySuggestion(sg);
+      if (e.detail === 0) cells[sg.index].focus(); // activated from the keyboard
+    });
     suggestEl.appendChild(btn);
   });
 }
 
+// ---- Fitting long numbers ----
+const MIN_FONT = 14; // below this the cell scrolls and shows an ellipsis
+const _measure = document.createElement('span');
+_measure.className = 'measure';
+_measure.setAttribute('aria-hidden', 'true');
+document.body.appendChild(_measure);
+
+function textWidth(text) {
+  _measure.textContent = text;
+  return _measure.getBoundingClientRect().width;
+}
+
+// Fractions hug their numbers: they widen while the row has room, a long side
+// takes space from a short one, and only then does the text itself shrink.
+function layoutCells() {
+  const css = getComputedStyle(proportionEl);
+  const px = name => parseFloat(css.getPropertyValue(name));
+  const base = parseFloat(getComputedStyle(_measure).fontSize);
+  const pad = px('--cell-pad') * 2;
+  const room = proportionEl.clientWidth - equalsWrap.offsetWidth - 2 * parseFloat(css.columnGap);
+  const min = Math.min(px('--cell-min'), room / 2);
+  const floor = Math.min(px('--cell-floor'), min);
+
+  const texts = cells.map(c => (c.value ? textWidth(c.value) : 0));
+  const need = [0, 2].map(i => Math.ceil(Math.max(texts[i], texts[i + 1]) + pad));
+  let widths = need.map(n => Math.max(min, n));
+
+  if (widths[0] + widths[1] > room) {
+    const tight = need.map(n => Math.max(floor, n));
+    const spare = room - tight[0] - tight[1];
+    if (spare >= 0) widths = tight.map(w => w + spare / 2);
+    else if (tight[0] <= room / 2) widths = [tight[0], room - tight[0]];
+    else if (tight[1] <= room / 2) widths = [room - tight[1], tight[1]];
+    else widths = [room / 2, room / 2];
+  }
+
+  fractions.forEach((f, i) => { f.style.width = widths[i] + 'px'; });
+  cells.forEach((c, i) => {
+    const space = widths[i < 2 ? 0 : 1] - pad;
+    const k = Math.min(1, space / (texts[i] || 1));
+    c.style.fontSize = Math.max(MIN_FONT, Math.floor(base * k * 10) / 10) + 'px';
+  });
+}
+
+// One line if it fits (slightly smaller if need be), otherwise formula above result
+function layoutAnswer() {
+  const parts = [answerFormula, answerResult];
+  const scale = (el, k) => el.style.setProperty('--k', Math.min(1, Math.floor(k * 1000) / 1000));
+  answerEl.classList.remove('is-stacked');
+  parts.forEach(el => scale(el, 1));
+
+  const room = answerEl.clientWidth - 4; // text widths are rounded, leave some slack
+  const widths = parts.map(el => el.getBoundingClientRect().width);
+  const fit = room / (widths[0] + widths[1] + parseFloat(getComputedStyle(answerEl).columnGap));
+
+  if (fit >= 0.8) {
+    parts.forEach(el => scale(el, fit));
+  } else {
+    answerEl.classList.add('is-stacked');
+    parts.forEach((el, i) => scale(el, room / widths[i]));
+  }
+
+  // Suggestions start where the result starts, unless that runs off the page
+  scale(suggestEl, 1);
+  scale(suggestEl, room / (suggestEl.offsetWidth || 1));
+  const left = answerValue.getBoundingClientRect().left - answerEl.getBoundingClientRect().left;
+  suggestEl.style.left = Math.max(0, Math.min(left, room - suggestEl.offsetWidth)) + 'px';
+}
+
+function layout() {
+  layoutCells();
+  layoutAnswer();
+}
+
 cells.forEach(c => {
+  // Any other stray letter must not replace a selected number either
+  c.addEventListener('beforeinput', e => {
+    if (e.inputType === 'insertText' && e.data && !/[\d.,]/.test(e.data)) e.preventDefault();
+  });
   c.addEventListener('input', () => {
-    if (preview) endPreview();
     sanitizeInput(c);
-    autoSizeFont(c);
     updateWrapperStates();
     calculate();
     scheduleSave();
@@ -336,13 +340,14 @@ document.addEventListener('keydown', (e) => {
   const focused = getFocusedIndex();
 
   if (e.code in codeToIndex) {
+    // Always swallow the letter: typed over a selected number it would erase it
+    e.preventDefault();
     const target = codeToIndex[e.code];
     if (target !== focused) {
-      e.preventDefault();
       cells[target].focus();
       cells[target].select();
-      return;
     }
+    return;
   }
 
   if (focused === -1) return;
@@ -356,6 +361,8 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (e.key === 'Tab') {
+    // From the last cell, Tab goes on to the suggestions
+    if (!e.shiftKey && focused === 3 && suggestEl.firstChild) return;
     e.preventDefault();
     const curTabIdx = tabOrder.indexOf(focused);
     const nextTabIdx = e.shiftKey
@@ -367,10 +374,36 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-window.addEventListener('resize', () => {
-  cells.forEach(c => autoSizeFont(c));
-  calculate();
+// The drawn keys go dark while the real ones are held down
+const keyEls = {};
+wrappers.forEach(w => {
+  const el = w.querySelector('.key');
+  keyEls['Key' + el.textContent] = el;
 });
+const releaseKeys = () => Object.values(keyEls).forEach(el => el.classList.remove('is-pressed'));
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (keyEls[e.code]) keyEls[e.code].classList.add('is-pressed');
+});
+document.addEventListener('keyup', e => {
+  if (keyEls[e.code]) keyEls[e.code].classList.remove('is-pressed');
+  if (e.key === 'Meta') releaseKeys(); // macOS sends no keyup for keys held with Cmd
+});
+window.addEventListener('blur', releaseKeys);
+
+window.addEventListener('resize', layout);
+
+// On phones the keyboard covers half the page: move the calculator to the top
+// while it is open, so the answer stays visible as you type.
+if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
+  const onViewport = () => {
+    const { height, scale } = window.visualViewport;
+    const open = height * scale < document.documentElement.clientHeight * 0.75;
+    document.body.classList.toggle('keyboard-open', open && getFocusedIndex() !== -1);
+  };
+  window.visualViewport.addEventListener('resize', onViewport);
+}
 
 // ---- State persistence: URL (?a=&b=&c=&d=) + localStorage ----
 const STATE_KEYS = ['a', 'b', 'c', 'd'];
@@ -381,7 +414,7 @@ function cleanValue(raw) {
   let v = raw.replace(/,/g, '.').replace(/[^\d.]/g, '');
   const parts = v.split('.');
   if (parts.length > 2) v = parts[0] + '.' + parts.slice(1).join('');
-  return v.slice(0, 32);
+  return v.slice(0, MAX_LENGTH);
 }
 
 function readUrlState() {
@@ -401,9 +434,7 @@ function readStoredState() {
 }
 
 function saveState() {
-  // Never persist a hover preview, only committed values
-  const values = cells.map((c, i) =>
-    (preview && preview.index === i ? preview.original : c.value).trim());
+  const values = cells.map(c => c.value.trim());
   const params = new URLSearchParams(location.search);
   STATE_KEYS.forEach((k, i) => {
     if (values[i]) params.set(k, values[i]); else params.delete(k);
@@ -429,7 +460,6 @@ function restoreState() {
   const values = fromUrl || readStoredState();
   if (!values) return false;
   values.forEach((v, i) => { cells[i].value = v; });
-  cells.forEach(c => autoSizeFont(c));
   updateWrapperStates();
   if (fromUrl) saveState(); else scheduleSave();
   return values.some(Boolean);
@@ -439,10 +469,7 @@ const restored = restoreState();
 
 // Re-measure once the handwriting font is ready (first measure may use a fallback)
 if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => {
-    cells.forEach(c => autoSizeFont(c));
-    calculate();
-  });
+  document.fonts.ready.then(layout);
 }
 
 // Only auto-focus on desktop; skip on mobile to avoid keyboard popup

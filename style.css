@@ -1,741 +1,481 @@
-/* Caveat digits re-centred inside their advance width, so the caret sits
-   right next to the ink instead of ~0.1em off. Modified from Caveat (OFL),
-   see fonts/OFL.txt. Only covers 0-9 . , — everything else falls back. */
-@font-face {
-  font-family: 'Proportion Digits';
-  src: url('fonts/proportion-digits.woff2') format('woff2');
-  font-weight: 600;
-  font-display: swap;
-  unicode-range: U+0030-0039, U+002C, U+002E;
-}
-
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 :root {
   --paper: #f5f0e8;
   --grid: rgba(180, 210, 230, 0.25);
   --ink: #1a2a44;
-  --ink-dimmer: rgba(26, 42, 68, 0.12);
-  --pencil: rgba(26, 42, 68, 0.55);
+  --pencil: rgba(26, 42, 68, 0.4);
   --blue-pen: #2255aa;
-  --green-pen: #1e7a3a;
   --red-pen: #c0392b;
   --result-ink: #6b21a8;
-  --cell-size: 24px;
-  --digits: 'Proportion Digits', 'Caveat', cursive;
-  --line-width: 4.5;
+  --grid-size: 24px;
+  --hand: 'Shantell Sans', cursive;
+
+  /* Every size on the page, overridden per breakpoint below */
+  --font: 80px;              /* cells, equals sign, result */
+  --font-small: 32px;        /* formula */
+  --cell-h: 120px;
+  --cell-min: 280px;         /* fraction width with short numbers */
+  --cell-floor: 160px;       /* how far a long neighbour may squeeze it */
+  --cell-pad: 16px;
+  --key-space: 20px;         /* kept free for the key next to the bar */
+  --bar-gap: 12px;
+  --bar-line: 6px;
+  --side-gap: 24px;          /* fraction to equals sign */
+  --answer-gap: 80px;
+  --page-pad: 60px;
+  --below: 128px;            /* under the result, where suggestions hang */
 }
 
 body {
-  font-family: 'Caveat', cursive;
+  font-family: var(--hand);
   background-color: var(--paper);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: var(--cell-size) var(--cell-size);
+  background-size: var(--grid-size) var(--grid-size);
   background-position: -1px -1px;
   color: var(--ink);
   min-height: 100vh;
   min-height: 100dvh;
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding-bottom: 60px;
   overflow-x: hidden;
-  position: relative;
+  -webkit-text-size-adjust: 100%;
 }
 
 main {
-  /* margin:auto centers like justify-content:center, but never pushes
-     content above the top edge when the viewport is too short */
-  margin: auto 0;
-  padding: 40px 0;
+  flex: 1;
+  width: 100%;
+  padding: 48px var(--page-pad) var(--below);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 48px;
-  z-index: 1;
-  position: relative;
+  justify-content: center;
+  gap: var(--answer-gap);
 }
 
+/* ---- Proportion ---- */
 .proportion {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 32px;
+  justify-content: center;
+  gap: var(--side-gap);
 }
 
 .fraction {
+  flex: none;
+  width: var(--cell-min);    /* script.js widens it for long numbers */
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 24px;
+  gap: var(--bar-gap);
 }
 
 .cell-wrapper {
   position: relative;
-  width: 400px;
-  height: 220px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  height: var(--cell-h);
+}
+
+.cell-wrapper.is-top { padding-bottom: var(--key-space); }
+.cell-wrapper.is-bottom { padding-top: var(--key-space); }
+
+.cell-label,
+.cell {
+  font-family: var(--hand);
+  font-size: var(--font);
+  font-weight: 400;
+  line-height: 1;
+  text-align: center;
 }
 
 .cell-label {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  inset: 0;
+  padding: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pencil);
   pointer-events: none;
-  z-index: 1;
-  font-family: 'Caveat', cursive;
-  font-size: 160px;
-  font-weight: 600;
-  color: var(--ink-dimmer);
-  line-height: 1;
 }
 
-.cell-wrapper.has-value .cell-label,
-.cell-wrapper.is-solved .cell-label,
-.cell-wrapper:has(.cell:focus) .cell-label {
-  opacity: 0;
-  pointer-events: none;
+.cell-wrapper.has-value .cell-label {
+  visibility: hidden;
 }
 
 .cell {
+  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
-  background: transparent;
-  border: none;
   padding: 0;
-  margin: 0;
-  color: var(--blue-pen);
-  font-family: var(--digits);
-  font-size: 160px;
-  font-weight: 600;
-  text-align: center;
-  line-height: 0.85;
+  border: none;
+  border-radius: 0;
   outline: none;
+  text-overflow: ellipsis;
+  background: transparent;
+  color: var(--blue-pen);
   caret-color: var(--blue-pen);
 }
 
-.cell::placeholder {
-  color: transparent;
+/* Empty cell: the caret stands before the letter, not on top of it */
+.cell-wrapper:not(.has-value) .cell {
+  padding-right: 0.85em;
+}
+
+.key {
+  position: absolute;
+  left: 50%;
+  width: 23px;
+  height: 25px;
+  margin-left: -11.5px;
+  border: solid var(--ink);
+  border-width: 1.5px 1.5px 3.5px;
+  border-radius: 5px;
+  background: #fff;
+  background-clip: padding-box;
+  font-family: 'Inter', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 19px;
+  text-align: center;
+  color: var(--ink);
+  pointer-events: none;
+  user-select: none;
+}
+
+.is-top .key { bottom: 0; }
+.is-bottom .key { top: 0; }
+
+/* The bump on the F and J keys */
+.key.has-tip { line-height: 18px; }
+
+.key.has-tip::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 16.5px;
+  width: 10px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.key.is-pressed {
+  background-color: var(--ink);
+  color: var(--paper);
+}
+
+svg path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .fraction-bar {
-  width: 400px;
-  padding: 0;
-}
-
-.fraction-bar svg {
   display: block;
   width: 100%;
-  height: 10px;
-}
-
-.fraction-bar svg line {
+  height: 6px;
+  overflow: visible;
   stroke: var(--ink);
-  stroke-width: var(--line-width);
-  stroke-linecap: round;
-}
-
-.hotkey-hint {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: 'Inter', sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--pencil);
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.hotkey-hint.hint-bottom {
-  bottom: -16px;
-}
-
-.hotkey-hint.hint-top {
-  top: -12px;
-}
-
-.hotkey-hint kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  font-family: 'Inter', sans-serif;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  background: #f0ebe3;
-  border: 1.5px solid #c0b8a8;
-  border-bottom: 4px solid #a89e8e;
-  border-radius: 5px;
-  line-height: 1;
+  stroke-width: var(--bar-line);
 }
 
 .equals-wrap {
+  flex: none;
   position: relative;
+  font-size: var(--font);
+  line-height: 1;
+  color: var(--ink);
   user-select: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 80px;
-  height: 200px;
-}
-
-.equals-svg {
-  width: 50px;
-  height: 40px;
-}
-
-.equals-svg line {
-  stroke: var(--ink);
-  stroke-width: var(--line-width);
-  stroke-linecap: round;
 }
 
 .equals-strike {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 54px;
-  height: 4.5px;
-  background: var(--red-pen);
-  transform: translate(-50%, -50%) rotate(-40deg) skewX(5deg);
-  opacity: 0;
+  width: 1.05em;
+  height: var(--bar-line);
   border-radius: 3px;
+  background: var(--red-pen);
+  transform: translate(-50%, -50%) rotate(-50deg);
+  opacity: 0;
 }
 
 .equals-wrap.not-equal .equals-strike {
   opacity: 1;
 }
 
-.cell-result {
-  position: absolute;
-  font-family: var(--digits);
-  font-size: 160px;
-  font-weight: 600;
-  color: var(--result-ink);
-  line-height: 1;
-  pointer-events: none;
-  z-index: 3;
-  white-space: nowrap;
-  display: none;
-  max-width: 440px;
-}
-
-.cell-result.visible {
-  display: block;
-}
-
-.cell-result.is-error {
-  color: var(--red-pen);
-}
-
-.cell-result.is-error::before {
-  background: rgba(192, 57, 43, 0.14);
-}
-
-.cell-result::before {
-  content: '';
-  position: absolute;
-  left: -8px;
-  right: -8px;
-  top: 40%;
-  height: 50%;
-  background: rgba(190, 50, 120, 0.18);
-  border-radius: 4px;
-  transform: rotate(-1.5deg) skewX(-2deg);
-  z-index: -1;
-}
-
-.cell-result.pos-top-left {
-  top: -30px;
-  left: -40px;
-  transform: rotate(-3deg);
-}
-
-.cell-result.pos-bottom-left {
-  bottom: -30px;
-  left: -40px;
-  transform: rotate(2deg);
-}
-
-.cell-result.pos-top-right {
-  top: -30px;
-  right: -40px;
-  transform: rotate(3deg);
-}
-
-.cell-result.pos-bottom-right {
-  bottom: -30px;
-  right: -40px;
-  transform: rotate(-2deg);
-}
-
-/* ---- Round-number suggestions ---- */
-.suggest {
-  min-height: 56px;          /* reserve space so the layout doesn't jump */
-  margin-top: -16px;
+/* ---- Formula and result ---- */
+.answer {
+  width: 100%;
+  min-height: var(--font);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px 10px;
-  max-width: 92vw;
-  font-family: 'Inter', sans-serif;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity .18s ease, transform .18s ease;
-  pointer-events: none;
+  gap: 12px;
+  color: var(--pencil);
 }
 
-.suggest.visible {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
+.answer.is-stacked {
+  flex-direction: column;
+  gap: 16px;
 }
 
-.suggest-label {
-  font-size: 14px;
+/* --k is set by script.js when a long number has to shrink */
+.answer-part {
+  --k: 1;
+  flex: none;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--k));
+  font-size: calc(var(--font-small) * var(--k));
   font-weight: 500;
-  color: var(--pencil);
-  margin-right: 2px;
-}
-
-.suggest-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 4px 12px 6px;
-  border: 1.5px dashed rgba(26, 42, 68, 0.22);
-  border-radius: 10px;
-  background: rgba(245, 240, 232, 0.85);
-  font: inherit;
-  color: var(--pencil);
-  cursor: pointer;
-  transition: border-color .15s, color .15s, background-color .15s;
-}
-
-.suggest-chip:hover,
-.suggest-chip:focus-visible {
-  border-style: solid;
-  border-color: var(--result-ink);
-  color: var(--ink);
-  background: #fbf8f2;
-  outline: none;
-}
-
-.sg-result {
-  position: relative;
-  font-family: var(--digits);
-  font-size: 34px;
-  font-weight: 600;
   line-height: 1;
-  color: var(--result-ink);
-  z-index: 0;
-}
-
-.sg-result::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  right: -4px;
-  top: 45%;
-  height: 45%;
-  background: rgba(190, 50, 120, 0.18);
-  border-radius: 3px;
-  transform: rotate(-1.5deg);
-  z-index: -1;
-}
-
-.sg-if {
-  font-size: 15px;
-  font-weight: 500;
   white-space: nowrap;
 }
 
-.sg-if s {
-  opacity: .6;
-}
-
-.sg-if b {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-/* Hovering a suggestion previews it right in the cell */
-.cell-wrapper.is-preview .cell {
-  color: var(--pencil);
-}
-
-.cell-wrapper.is-preview::after {
-  content: '';
-  position: absolute;
-  left: 15%;
-  right: 15%;
-  bottom: 18%;
-  border-bottom: 2px dashed var(--pencil);
-  pointer-events: none;
-}
-
-.cell-wrapper.just-applied .cell {
-  animation: ink-in .5s ease-out;
-}
-
-@keyframes ink-in {
-  from { color: var(--result-ink); transform: scale(1.06); }
-  to   { color: var(--blue-pen);   transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .suggest { transition: none; }
-  .cell-wrapper.just-applied .cell { animation: none; }
-}
-
-footer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+.answer-fraction {
   display: flex;
-  justify-content: center;
-  padding: 20px 28px;
-  z-index: 1;
-}
-
-.credit {
-  font-family: 'Inter', sans-serif;
-  font-size: 16px;
-  color: var(--pencil);
+  flex-direction: column;
+  gap: 5px;
   text-align: center;
 }
 
-.credit-avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  vertical-align: middle;
-  margin-right: 4px;
-  position: relative;
-  top: -1px;
+.answer-fraction span {
+  padding: 0 calc(12px * var(--k));
 }
 
-.credit a {
-  color: var(--ink);
+.answer-fraction svg {
+  display: block;
+  width: 0;                  /* follow the text, never stretch it */
+  min-width: 100%;
+  height: 4px;
+  overflow: visible;
+  stroke: var(--pencil);
+  stroke-width: 3.5px;
+}
+
+.answer-value {
+  font-size: calc(var(--font) * var(--k));
+  font-weight: 400;
+}
+
+.answer-value.is-solved { color: var(--result-ink); }
+.answer-value.is-error { color: var(--red-pen); }
+
+.answer sup {
+  font-size: 0.55em;
+  line-height: 0;
+  vertical-align: 0.6em;
+}
+
+/* ---- Suggestions: hang under the result without moving anything ---- */
+.answer-block {
+  position: relative;
+  width: 100%;
+}
+
+.suggest {
+  --k: 1;
+  position: absolute;
+  top: 100%;
+  margin-top: 10px;          /* 16px to the text, rows carry 6px of padding */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.suggest:empty { display: none; }
+
+.suggest-row {
+  position: relative;
+  padding: 6px 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: 500 calc(var(--font-small) * var(--k))/1 var(--hand);
+  color: var(--pencil);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.suggest-row b {
+  font-weight: inherit;
+  color: var(--result-ink);
+}
+
+.suggest-row svg {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  width: 100%;
+  height: 4px;
+  overflow: visible;
+  stroke: var(--blue-pen);
+  stroke-width: 3px;
+  visibility: hidden;
+}
+
+.suggest-row:focus-visible,
+.suggest-row:active { color: var(--blue-pen); }
+.suggest-row:focus-visible svg,
+.suggest-row:active svg { visibility: visible; }
+
+@media (hover: hover) {
+  .suggest-row:hover { color: var(--blue-pen); }
+  .suggest-row:hover svg { visibility: visible; }
+}
+
+/* ---- Credit, top right ---- */
+.credit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 48px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Inter', sans-serif;
+  font-size: 16px;
+  line-height: 19px;
+  color: var(--pencil);
+}
+
+.credit-link {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  color: inherit;
   text-decoration: none;
 }
 
-.credit a span {
-  border-bottom: 1px solid rgba(26, 42, 68, 0.25);
+.credit-link span { border-bottom: 1px solid; }
+
+.credit-link:focus-visible { color: var(--blue-pen); outline: none; }
+
+@media (hover: hover) {
+  .credit-link:hover { color: var(--blue-pen); }
 }
 
-.credit a:hover span {
-  border-color: var(--ink);
+.credit-link svg {
+  width: 0.62em;
+  height: 0.62em;
+  margin-left: 1px;
+  stroke: currentColor;
+  stroke-width: 1.3px;
 }
 
-@media (max-width: 960px), (max-height: 680px) {
-  .cell-wrapper {
-    width: 280px;
-    height: 170px;
-  }
-
-  .cell-label {
-    font-size: 110px;
-  }
-
-  .cell {
-    font-size: 110px;
-  }
-
-  .fraction-bar {
-    width: 280px;
-  }
-
-  .fraction {
-    gap: 18px;
-  }
-
-  .proportion {
-    gap: 24px;
-  }
-
-  .equals-wrap {
-    width: 56px;
-    height: 150px;
-  }
-
-  .equals-svg {
-    width: 40px;
-    height: 34px;
-  }
-
-  .cell-result {
-    font-size: 110px;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-top-right {
-    top: -24px;
-  }
-
-  .cell-result.pos-bottom-left,
-  .cell-result.pos-bottom-right {
-    bottom: -24px;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-bottom-left {
-    left: -28px;
-  }
-
-  .cell-result.pos-top-right,
-  .cell-result.pos-bottom-right {
-    right: -28px;
-  }
-
-  .hotkey-hint {
-    font-size: 14px;
-  }
-
-  .hotkey-hint kbd {
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
-    font-size: 11px;
-  }
-
-  .credit {
-    font-size: 14px;
-  }
+/* ---- Helpers ---- */
+.measure {
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  white-space: nowrap;
+  font: 400 var(--font)/1 var(--hand);
+  pointer-events: none;
 }
 
-@media (max-width: 700px), (max-height: 500px) {
-  .cell-wrapper {
-    width: 200px;
-    height: 120px;
-  }
-
-  .cell-label {
-    font-size: 80px;
-  }
-
-  .cell {
-    font-size: 80px;
-  }
-
-  .fraction-bar {
-    width: 200px;
-  }
-
-  .fraction {
-    gap: 12px;
-  }
-
-  .proportion {
-    gap: 16px;
-  }
-
-  .equals-wrap {
-    width: 36px;
-    height: 100px;
-  }
-
-  .equals-svg {
-    width: 30px;
-    height: 26px;
-  }
-
-  .cell-result {
-    font-size: 80px;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-top-right {
-    top: -18px;
-  }
-
-  .cell-result.pos-bottom-left,
-  .cell-result.pos-bottom-right {
-    bottom: -18px;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-bottom-left {
-    left: -20px;
-  }
-
-  .cell-result.pos-top-right,
-  .cell-result.pos-bottom-right {
-    right: -20px;
-  }
-
-  .cell-result::before {
-    left: -4px;
-    right: -4px;
-  }
-
-  .hotkey-hint {
-    font-size: 12px;
-    gap: 3px;
-  }
-
-  .hotkey-hint kbd {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 4px;
-    font-size: 10px;
-    border-bottom-width: 3px;
-  }
-
-  .credit {
-    font-size: 12px;
-  }
-
-  .suggest {
-    margin-top: -8px;
-    min-height: 48px;
-  }
-
-  .sg-result {
-    font-size: 24px;
-  }
-
-  .sg-if,
-  .suggest-label {
-    font-size: 12px;
-  }
-
-  .suggest-chip {
-    padding: 3px 9px 5px;
-    gap: 6px;
-  }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-@media (max-width: 480px) {
+/* ---- Smaller screens ---- */
+@media (max-width: 900px), (max-height: 600px) {
   :root {
-    --line-width: 3.5;
+    --font: 64px;
+    --font-small: 28px;
+    --cell-h: 98px;
+    --cell-min: 220px;
+    --cell-floor: 130px;
+    --cell-pad: 12px;
+    --side-gap: 16px;
+    --answer-gap: 56px;
+    --page-pad: 24px;
+    --below: 136px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --font: clamp(44px, 14.5vw, 64px);
+    --font-small: clamp(20px, 6.2vw, 28px);
+    --cell-h: calc(var(--font) * 1.1 + var(--key-space));
+    --cell-floor: 90px;
+    --cell-pad: 6px;
+    --bar-gap: 10px;
+    --bar-line: 5px;
+    --side-gap: 8px;
+    --answer-gap: 48px;
+    --page-pad: 16px;
+    --below: 24px;
   }
 
-  body {
-    padding-bottom: 40px;
-  }
-
-  .cell-wrapper {
-    width: 38vw;
-    height: 25vw;
-  }
-
-  .cell-label {
-    font-size: 15vw;
-  }
-
-  .cell {
-    font-size: 15vw;
-  }
-
-  .fraction-bar {
-    width: 38vw;
-  }
-
-  .fraction {
-    gap: 2vw;
-  }
-
-  .proportion {
-    gap: 2vw;
-  }
-
-  .equals-wrap {
-    width: 6vw;
-    height: 20vw;
-  }
-
-  .equals-svg {
-    width: 5vw;
-    height: 6vw;
-  }
-
-  .equals-svg line {
-    vector-effect: non-scaling-stroke;
-  }
-
-  .equals-strike {
-    width: 7vw;
-    height: 3.5px;
-  }
-
-  .cell-result {
-    font-size: 15vw;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-top-right {
-    top: -3vw;
-  }
-
-  .cell-result.pos-bottom-left,
-  .cell-result.pos-bottom-right {
-    bottom: -3vw;
-  }
-
-  .cell-result.pos-top-left,
-  .cell-result.pos-bottom-left {
-    left: -3vw;
-  }
-
-  .cell-result.pos-top-right,
-  .cell-result.pos-bottom-right {
-    right: -3vw;
-  }
-
-  footer {
-    padding: 12px;
-  }
-
-  .suggest-label {
-    display: none;
+  /* Room for a two-line answer and three suggestions is always kept,
+     so the proportion never jumps */
+  .answer-block {
+    min-height: calc(var(--font) * 2.5 + var(--font-small) * 3 + 46px);
   }
 
   .suggest {
-    gap: 6px;
-  }
-
-  .suggest-chip {
-    padding: 3px 7px 5px;
-    gap: 5px;
-  }
-
-  .credit {
-    font-size: 13px;
-  }
-}
-
-/* Keyboard hints are noise on touch devices (phones, tablets) */
-@media (hover: none) and (pointer: coarse), (max-width: 480px) {
-  .hotkey-hint {
-    display: none;
-  }
-}
-
-/* Short viewports (phone landscape): let the footer flow after content
-   instead of covering it */
-@media (max-height: 500px) {
-  body {
-    padding-bottom: 0;
-  }
-
-  footer {
     position: static;
-    padding: 8px 12px 12px;
+    width: max-content;
+    margin: 10px auto 0;
   }
+
+  .answer {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 8px;
+  }
+
+  .answer.is-stacked {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .answer-part { gap: calc(8px * var(--k)); }
+  .answer-fraction span { padding: 0 calc(8px * var(--k)); }
+  .answer-fraction svg { stroke-width: 3px; }
+  .credit { font-size: 14px; }
+}
+
+/* Phones held sideways */
+@media (max-height: 480px) {
+  :root {
+    --font: 52px;
+    --font-small: 22px;
+    --cell-h: calc(var(--font) * 1.1 + var(--key-space));
+    --bar-gap: 8px;
+    --bar-line: 5px;
+    --answer-gap: 20px;
+    --below: 112px;
+  }
+
+  .answer-block { min-height: 0; }
+}
+
+/* Key hints are noise on touch devices */
+@media (hover: none) and (pointer: coarse), (max-width: 480px) {
+  :root { --key-space: 0px; }
+  .key { display: none; }
+}
+
+/* On-screen keyboard is up: keep the proportion and its result above it */
+.keyboard-open main {
+  justify-content: flex-start;
+  padding-top: 40px;
+  gap: 24px;
 }

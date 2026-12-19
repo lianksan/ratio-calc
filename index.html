@@ -7,72 +7,71 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" href="fonts/proportion-digits.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Shantell+Sans:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main>
-  <div class="proportion">
+  <div class="proportion" id="proportion">
     <div class="fraction">
-      <div class="cell-wrapper" id="wrapR">
-        <span class="cell-label">A</span>
-        <input class="cell" id="cellR" type="text" inputmode="decimal" pattern="[0-9.,]*" placeholder="A" data-index="0">
-        <div class="hotkey-hint hint-bottom"><kbd>R</kbd> or <kbd>A</kbd></div>
-        <div class="cell-result" id="resultR"></div>
+      <div class="cell-wrapper is-top" id="wrapR">
+        <span class="cell-label" aria-hidden="true">A</span>
+        <input class="cell" id="cellR" type="text" inputmode="decimal" pattern="[0-9.,]*" aria-label="A" autocomplete="off" data-index="0">
+        <kbd class="key" aria-hidden="true">R</kbd>
       </div>
-      <div class="fraction-bar">
-        <svg viewBox="0 0 400 10" preserveAspectRatio="none"><line x1="2" y1="6" x2="70" y2="3" /><line x1="70" y1="3" x2="160" y2="7" /><line x1="160" y1="7" x2="260" y2="3" /><line x1="260" y1="3" x2="398" y2="5.5" /></svg>
-      </div>
-      <div class="cell-wrapper" id="wrapF">
-        <div class="hotkey-hint hint-top"><kbd>F</kbd> or <kbd>B</kbd></div>
-        <span class="cell-label">B</span>
-        <input class="cell" id="cellF" type="text" inputmode="decimal" pattern="[0-9.,]*" placeholder="B" data-index="1">
-        <div class="cell-result" id="resultF"></div>
+      <svg class="fraction-bar" viewBox="0 0 280 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6C0 6 134.373 -1.41 280 0.239" /></svg>
+      <div class="cell-wrapper is-bottom" id="wrapF">
+        <span class="cell-label" aria-hidden="true">B</span>
+        <input class="cell" id="cellF" type="text" inputmode="decimal" pattern="[0-9.,]*" aria-label="B" autocomplete="off" data-index="1">
+        <kbd class="key has-tip" aria-hidden="true">F</kbd>
       </div>
     </div>
 
     <div class="equals-wrap" id="equalsWrap">
-      <svg class="equals-svg" viewBox="0 0 50 40">
-        <line x1="3" y1="14.2" x2="12" y2="13.8" />
-        <line x1="12" y1="13.8" x2="28" y2="14.5" />
-        <line x1="28" y1="14.5" x2="38" y2="13.7" />
-        <line x1="38" y1="13.7" x2="47" y2="14.3" />
-        <line x1="3" y1="25.8" x2="15" y2="26.3" />
-        <line x1="15" y1="26.3" x2="30" y2="25.6" />
-        <line x1="30" y1="25.6" x2="40" y2="26.2" />
-        <line x1="40" y1="26.2" x2="47" y2="25.8" />
-      </svg>
+      <span aria-hidden="true">=</span>
       <div class="equals-strike"></div>
     </div>
 
     <div class="fraction">
-      <div class="cell-wrapper" id="wrapU">
-        <span class="cell-label">C</span>
-        <input class="cell" id="cellU" type="text" inputmode="decimal" pattern="[0-9.,]*" placeholder="C" data-index="2">
-        <div class="hotkey-hint hint-bottom"><kbd>U</kbd> or <kbd>C</kbd></div>
-        <div class="cell-result" id="resultU"></div>
+      <div class="cell-wrapper is-top" id="wrapU">
+        <span class="cell-label" aria-hidden="true">C</span>
+        <input class="cell" id="cellU" type="text" inputmode="decimal" pattern="[0-9.,]*" aria-label="C" autocomplete="off" data-index="2">
+        <kbd class="key" aria-hidden="true">U</kbd>
       </div>
-      <div class="fraction-bar">
-        <svg viewBox="0 0 400 10" preserveAspectRatio="none"><line x1="2" y1="4" x2="90" y2="7" /><line x1="90" y1="7" x2="200" y2="3" /><line x1="200" y1="3" x2="310" y2="6" /><line x1="310" y1="6" x2="398" y2="3.5" /></svg>
-      </div>
-      <div class="cell-wrapper" id="wrapJ">
-        <div class="hotkey-hint hint-top"><kbd>J</kbd> or <kbd>D</kbd></div>
-        <span class="cell-label">D</span>
-        <input class="cell" id="cellJ" type="text" inputmode="decimal" pattern="[0-9.,]*" placeholder="D" data-index="3">
-        <div class="cell-result" id="resultJ"></div>
+      <svg class="fraction-bar" viewBox="0 0 280 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5.761C0 5.761 44.663 0.746 97.7 0.525C150.738 0.305 212.15 4.88 280 0" /></svg>
+      <div class="cell-wrapper is-bottom" id="wrapJ">
+        <span class="cell-label" aria-hidden="true">D</span>
+        <input class="cell" id="cellJ" type="text" inputmode="decimal" pattern="[0-9.,]*" aria-label="D" autocomplete="off" data-index="3">
+        <kbd class="key has-tip" aria-hidden="true">J</kbd>
       </div>
     </div>
   </div>
 
-  <div class="suggest" id="suggest" aria-live="polite"></div>
+  <div class="answer-block">
+    <div class="answer" id="answer" aria-hidden="true">
+      <div class="answer-part" id="answerFormula">
+        <span id="answerName">D</span>
+        <span>=</span>
+        <div class="answer-fraction">
+          <span id="answerTop">B×C</span>
+          <svg viewBox="0 0 92 4" preserveAspectRatio="none"><path d="M0 4C0 4 14.675 0.518 32.101 0.365C49.528 0.212 69.706 3.389 92 0" /></svg>
+          <span id="answerBottom">A</span>
+        </div>
+      </div>
+      <div class="answer-part" id="answerResult">
+        <span>=</span>
+        <span class="answer-value" id="answerValue">__</span>
+      </div>
+    </div>
+    <div class="suggest" id="suggest" role="group" aria-label="Suggestions"></div>
+  </div>
+  <p class="sr-only" id="answerLive" aria-live="polite"></p>
 </main>
 
-<footer>
-  <div class="credit">
-    Developed by <a href="https://liankevich.com" target="_blank" class="credit-link"><img src="me.png" alt="" class="credit-avatar"><span>Paulik</span></a> entirely in&nbsp;<a href="https://claude.ai/new" target="_blank"><span>Claude</span></a>
-  </div>
+<footer class="credit">
+  Developed by
+  <a href="https://lianksan.github.io" target="_blank" class="credit-link"><span>Paulik <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 8.5L8.5 1.5M3 1.5H8.5V7" /></svg></span></a>
 </footer>
 
 <script src="script.js"></script>
