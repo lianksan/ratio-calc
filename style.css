@@ -1,4 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap');
+/* Caveat digits re-centred inside their advance width, so the caret sits
+   right next to the ink instead of ~0.1em off. Modified from Caveat (OFL),
+   see fonts/OFL.txt. Only covers 0-9 . , — everything else falls back. */
+@font-face {
+  font-family: 'Proportion Digits';
+  src: url('fonts/proportion-digits.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0030-0039, U+002C, U+002E;
+}
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -13,6 +22,7 @@
   --red-pen: #c0392b;
   --result-ink: #6b21a8;
   --cell-size: 24px;
+  --digits: 'Proportion Digits', 'Caveat', cursive;
   --line-width: 4.5;
 }
 
@@ -99,7 +109,7 @@ main {
   padding: 0;
   margin: 0;
   color: var(--blue-pen);
-  font-family: 'Caveat', cursive;
+  font-family: var(--digits);
   font-size: 160px;
   font-weight: 600;
   text-align: center;
@@ -211,7 +221,7 @@ main {
 
 .cell-result {
   position: absolute;
-  font-family: 'Caveat', cursive;
+  font-family: var(--digits);
   font-size: 160px;
   font-weight: 600;
   color: var(--result-ink);
@@ -270,6 +280,126 @@ main {
   bottom: -30px;
   right: -40px;
   transform: rotate(-2deg);
+}
+
+/* ---- Round-number suggestions ---- */
+.suggest {
+  min-height: 56px;          /* reserve space so the layout doesn't jump */
+  margin-top: -16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  max-width: 92vw;
+  font-family: 'Inter', sans-serif;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .18s ease, transform .18s ease;
+  pointer-events: none;
+}
+
+.suggest.visible {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.suggest-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--pencil);
+  margin-right: 2px;
+}
+
+.suggest-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px 6px;
+  border: 1.5px dashed rgba(26, 42, 68, 0.22);
+  border-radius: 10px;
+  background: rgba(245, 240, 232, 0.85);
+  font: inherit;
+  color: var(--pencil);
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+
+.suggest-chip:hover,
+.suggest-chip:focus-visible {
+  border-style: solid;
+  border-color: var(--result-ink);
+  color: var(--ink);
+  background: #fbf8f2;
+  outline: none;
+}
+
+.sg-result {
+  position: relative;
+  font-family: var(--digits);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--result-ink);
+  z-index: 0;
+}
+
+.sg-result::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 45%;
+  height: 45%;
+  background: rgba(190, 50, 120, 0.18);
+  border-radius: 3px;
+  transform: rotate(-1.5deg);
+  z-index: -1;
+}
+
+.sg-if {
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sg-if s {
+  opacity: .6;
+}
+
+.sg-if b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Hovering a suggestion previews it right in the cell */
+.cell-wrapper.is-preview .cell {
+  color: var(--pencil);
+}
+
+.cell-wrapper.is-preview::after {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: 18%;
+  border-bottom: 2px dashed var(--pencil);
+  pointer-events: none;
+}
+
+.cell-wrapper.just-applied .cell {
+  animation: ink-in .5s ease-out;
+}
+
+@keyframes ink-in {
+  from { color: var(--result-ink); transform: scale(1.06); }
+  to   { color: var(--blue-pen);   transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggest { transition: none; }
+  .cell-wrapper.just-applied .cell { animation: none; }
 }
 
 footer {
@@ -470,6 +600,25 @@ footer {
   .credit {
     font-size: 12px;
   }
+
+  .suggest {
+    margin-top: -8px;
+    min-height: 48px;
+  }
+
+  .sg-result {
+    font-size: 24px;
+  }
+
+  .sg-if,
+  .suggest-label {
+    font-size: 12px;
+  }
+
+  .suggest-chip {
+    padding: 3px 9px 5px;
+    gap: 6px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -551,6 +700,19 @@ footer {
 
   footer {
     padding: 12px;
+  }
+
+  .suggest-label {
+    display: none;
+  }
+
+  .suggest {
+    gap: 6px;
+  }
+
+  .suggest-chip {
+    padding: 3px 7px 5px;
+    gap: 5px;
   }
 
   .credit {

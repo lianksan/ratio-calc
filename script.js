@@ -18,6 +18,8 @@ const cellResults = [
 ];
 const resultPositions = ['pos-top-left', 'pos-bottom-left', 'pos-top-right', 'pos-bottom-right'];
 const equalsWrap = document.getElementById('equalsWrap');
+const suggestEl = document.getElementById('suggest');
+const NAMES = ['A', 'B', 'C', 'D'];
 
 const navMap = {
   ArrowRight: [2, 3, 0, 1],
@@ -45,7 +47,7 @@ function sanitizeInput(input) {
 }
 
 const _measure = document.createElement('span');
-_measure.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-family:Caveat,cursive;font-weight:600;';
+_measure.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-family:\'Proportion Digits\',Caveat,cursive;font-weight:600;';
 document.body.appendChild(_measure);
 
 // Base font size comes from CSS (labels are never resized inline),
@@ -142,9 +144,12 @@ function clearCellResults() {
   });
 }
 
-function calculate() {
+// `fromPreview`: recompute the result for a hovered suggestion without
+// rebuilding the suggestion chips under the pointer.
+function calculate({ fromPreview = false } = {}) {
   const vals = getValues();
   const empty = findEmpty(vals);
+  if (!fromPreview) renderSuggestions([]);
 
   cells.forEach(c => c.classList.remove('is-result'));
   wrappers.forEach(w => w.classList.remove('is-solved'));
@@ -180,10 +185,142 @@ function calculate() {
     _measure.style.fontSize = resultSize + 'px';
   }
   resultEl.style.fontSize = resultSize + 'px';
+
+  if (!fromPreview && !sol.error) renderSuggestions(findRoundings(vals, sol));
+}
+
+// ---- Round-number suggestions ----
+// For each known value, look for the closest "clean" replacement
+// (whole or one decimal) that also makes the solved value clean.
+
+function decimals(n) {
+  const s = String(+n.toFixed(9));
+  if (s.includes('e')) return 99;
+  const dot = s.indexOf('.');
+  return dot === -1 ? 0 : s.length - dot - 1;
+}
+
+const MAX_DECIMALS = 1;       // "без точек или до десятых"
+const MAX_REL_CHANGE = 0.25;  // don't suggest moving a value by more than 25%
+
+function findRoundings(vals, sol) {
+  if (decimals(sol.value) <= MAX_DECIMALS) return [];
+  const picks = [];
+
+  for (let i = 0; i < 4; i++) {
+    if (i === sol.index) continue;
+    const x0 = vals[i];
+    if (!(x0 > 0)) continue;
+
+    let best = null;
+    for (const step of [1, 0.1]) {
+      const reach = Math.min(Math.max(x0 * MAX_REL_CHANGE, step * 3), step * 400);
+      const from = Math.max(step, Math.ceil((x0 - reach) / step));
+      const to = Math.floor((x0 + reach) / step);
+      for (let k = Math.max(1, from); k <= to; k++) {
+        const x = +(k * step).toFixed(1);
+        if (x === x0) continue;
+        const test = [...vals];
+        test[i] = x;
+        test[sol.index] = null;
+        const r = solve(test);
+        if (!r || r.error || !(r.value > 0)) continue;
+        const dR = decimals(r.value);
+        if (dR > MAX_DECIMALS) continue;
+        const rel = Math.abs(x - x0) / x0;
+        if (rel > MAX_REL_CHANGE) continue;
+        const cost = rel + 0.04 * decimals(x) + 0.06 * dR;
+        if (!best || cost < best.cost) best = { cost, index: i, from: x0, value: x, result: r.value };
+      }
+    }
+    if (best) picks.push(best);
+  }
+
+  return picks.sort((a, b) => a.cost - b.cost);
+}
+
+let preview = null; // { index, original }
+
+function startPreview(sg) {
+  if (preview) endPreview();
+  preview = { index: sg.index, original: cells[sg.index].value };
+  setCellValue(sg.index, formatNum(sg.value));
+  wrappers[sg.index].classList.add('is-preview');
+  calculate({ fromPreview: true });
+}
+
+function endPreview() {
+  if (!preview) return;
+  const { index, original } = preview;
+  preview = null;
+  wrappers[index].classList.remove('is-preview');
+  setCellValue(index, original);
+  calculate({ fromPreview: true });
+}
+
+function applySuggestion(sg) {
+  if (preview) {
+    wrappers[preview.index].classList.remove('is-preview');
+    preview = null;
+  }
+  setCellValue(sg.index, formatNum(sg.value));
+  const w = wrappers[sg.index];
+  w.classList.remove('just-applied');
+  void w.offsetWidth; // restart the animation
+  w.classList.add('just-applied');
+  calculate();
+  scheduleSave();
+}
+
+function setCellValue(i, v) {
+  cells[i].value = v;
+  autoSizeFont(cells[i]);
+  updateWrapperStates();
+}
+
+function renderSuggestions(list) {
+  suggestEl.textContent = '';
+  suggestEl.classList.toggle('visible', list.length > 0);
+  if (!list.length) return;
+
+  const label = document.createElement('span');
+  label.className = 'suggest-label';
+  label.textContent = 'Round it';
+  suggestEl.appendChild(label);
+
+  list.forEach(sg => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'suggest-chip';
+    btn.setAttribute('aria-label',
+      `Set ${NAMES[sg.index]} to ${formatNum(sg.value)} to get ${formatNum(sg.result)}`);
+
+    const res = document.createElement('span');
+    res.className = 'sg-result';
+    res.textContent = formatNum(sg.result);
+
+    const cond = document.createElement('span');
+    cond.className = 'sg-if';
+    cond.append('if ' + NAMES[sg.index] + ' ');
+    const from = document.createElement('s');
+    from.textContent = formatNum(sg.from);
+    const to = document.createElement('b');
+    to.textContent = formatNum(sg.value);
+    cond.append(from, ' → ', to);
+
+    btn.append(res, cond);
+    btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') startPreview(sg); });
+    btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') endPreview(); });
+    btn.addEventListener('focus', () => startPreview(sg));
+    btn.addEventListener('blur', () => endPreview());
+    btn.addEventListener('click', () => applySuggestion(sg));
+    suggestEl.appendChild(btn);
+  });
 }
 
 cells.forEach(c => {
   c.addEventListener('input', () => {
+    if (preview) endPreview();
     sanitizeInput(c);
     autoSizeFont(c);
     updateWrapperStates();
@@ -264,7 +401,9 @@ function readStoredState() {
 }
 
 function saveState() {
-  const values = cells.map(c => c.value.trim());
+  // Never persist a hover preview, only committed values
+  const values = cells.map((c, i) =>
+    (preview && preview.index === i ? preview.original : c.value).trim());
   const params = new URLSearchParams(location.search);
   STATE_KEYS.forEach((k, i) => {
     if (values[i]) params.set(k, values[i]); else params.delete(k);
