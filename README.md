@@ -4,6 +4,10 @@ A small calculator for proportions: `A / B = C / D`. Enter any three numbers and
 
 **[Open the calculator →](https://lianksan.github.io/ratio-calc/)**
 
+| Empty | Filled in |
+|---|---|
+| ![Empty proportion](docs/preview-empty.png) | ![Proportion 4 / 13 = 9 / D, solved as D = 29.25 with whole-number suggestions](docs/preview-filled.png) |
+
 ## Features
 
 - **Solves for any cell.** Leave A, B, C or D empty; the formula and the result appear below as you type.
